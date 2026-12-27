@@ -23,7 +23,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .providers import PROVIDERS, NotConfigured, Provider, ProviderError, Usage, kill_tree
+from .providers import (
+    PROVIDERS,
+    CredentialsExpired,
+    NotConfigured,
+    Provider,
+    ProviderError,
+    Usage,
+    kill_tree,
+)
 
 POLL_SECONDS = 5 * 60
 MANUAL_COOLDOWN = 15  # 手動更新的最短間隔，避免觸發伺服器限流
@@ -224,8 +232,12 @@ class Card(QWidget):
             self.body.hide()
             self._set_status(str(result), "muted")
         else:
-            self.failures += 1
-            delay = min(POLL_SECONDS * 2 ** (self.failures - 1), MAX_BACKOFF)
+            if isinstance(result, CredentialsExpired):
+                self.failures = 0
+                delay = 0  # 只讀本機檔案，下次計時就重試，憑證更新後立即恢復
+            else:
+                self.failures += 1
+                delay = min(POLL_SECONDS * 2 ** (self.failures - 1), MAX_BACKOFF)
             if result.retry_after:
                 delay = max(delay, result.retry_after)
                 self.blocked_until = now + result.retry_after

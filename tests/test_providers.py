@@ -55,7 +55,7 @@ class ClaudeTests(unittest.TestCase):
             with self.assertRaises(p.NotConfigured):
                 p.ClaudeProvider(path).fetch()
             path.write_text(json.dumps({"claudeAiOauth": {"accessToken": "x", "expiresAt": 1}}))
-            with self.assertRaisesRegex(p.ProviderError, "過期"):
+            with self.assertRaisesRegex(p.CredentialsExpired, "過期"):
                 p.ClaudeProvider(path).fetch()
 
 

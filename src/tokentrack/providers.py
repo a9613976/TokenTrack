@@ -41,6 +41,10 @@ class NotConfigured(ProviderError):
     """尚未安裝或登入，屬於正常狀態而非故障。"""
 
 
+class CredentialsExpired(ProviderError):
+    """本機憑證已過期，等待官方程式更新。只在未連網就能判斷時使用，介面會密集重試。"""
+
+
 class Provider:
     name = ""
 
@@ -87,7 +91,7 @@ class ClaudeProvider(Provider):
             raise ProviderError("無法讀取 Claude Code 登入資料") from None
 
         if (oauth.get("expiresAt") or float("inf")) / 1000 <= time.time():
-            raise ProviderError("登入已過期，使用一次 Claude Code 即可更新")
+            raise CredentialsExpired("登入已過期，使用 Claude Code 後會自動恢復")
 
         request = urllib.request.Request(
             self.URL,

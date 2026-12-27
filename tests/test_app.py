@@ -9,7 +9,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from tokentrack.app import LOGIN_WAITING, Card
-from tokentrack.providers import Limit, NotConfigured, Provider, ProviderError, Usage
+from tokentrack.providers import (
+    CredentialsExpired,
+    Limit,
+    NotConfigured,
+    Provider,
+    ProviderError,
+    Usage,
+)
 
 
 class FakeProvider(Provider):
@@ -76,6 +83,25 @@ class LoginTests(unittest.TestCase):
         release.set()
         self.wait(lambda: card.usage is not None)
         self.assertEqual(provider.fetches, 2)
+
+    def test_expired_recovers_on_next_tick(self):
+        class Expired(FakeProvider):
+            def fetch(self):
+                if not self.logged_in:
+                    self.fetches += 1
+                    raise CredentialsExpired("過期")
+                return super().fetch()
+
+        provider = Expired()
+        card = Card(provider)
+        for count in (1, 2, 3):
+            card.refresh()
+            self.wait(lambda: provider.fetches == count and not card.busy)
+        self.assertEqual(card.status.text(), "過期")
+        provider.logged_in = True
+        card.refresh()
+        self.wait(lambda: card.usage is not None)
+        self.assertEqual(card.status.text(), "")
 
     def test_failure(self):
         card = Card(FakeProvider("raise SystemExit(1)"))
