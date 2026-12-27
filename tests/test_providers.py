@@ -36,9 +36,16 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual(usage.plan, "Pro")
         self.assertEqual(
             [(x.label, x.percent) for x in usage.limits],
-            [("5 小時", 0.4), ("每週", 3), ("每週 Opus", 9)],
+            [("5 小時", 0), ("每週", 3), ("每週 Opus", 9)],
         )
         self.assertEqual(usage.limits[0].resets_at.hour, 6)
+
+    def test_uses_official_rounding(self):
+        def percent(item):
+            return p.parse_claude({"limits": [{"kind": "session", **item}]}).limits[0].percent
+
+        self.assertEqual(percent({"percent": 13, "percent_precise": 12.5}), 13)
+        self.assertEqual(percent({"percent_precise": 12.5}), 12.5)
 
     def test_legacy_shape(self):
         usage = p.parse_claude({"five_hour": {"utilization": 12, "resets_at": None}})

@@ -134,9 +134,9 @@ def parse_claude(data: dict, plan: str = "") -> Usage:
                 label = _scope_name(item.get("scope")) or str(kind)
                 if item.get("group") == "weekly":
                     label = f"每週 {label}"
-            percent = item.get("percent_precise")
+            percent = item.get("percent")  # 官方的整數值，與官方介面的捨入一致
             if percent is None:
-                percent = item.get("percent")
+                percent = item.get("percent_precise")
             if percent is not None:
                 limits.append(Limit(label, float(percent), _iso(item.get("resets_at"))))
 

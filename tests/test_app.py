@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
-from tokentrack.app import LOGIN_WAITING, Card
+from tokentrack.app import LOGIN_WAITING, Card, wait_text
 from tokentrack.providers import (
     CredentialsExpired,
     Limit,
@@ -38,7 +38,7 @@ class FakeProvider(Provider):
         return Usage("Plus", [Limit("每週", 10)])
 
 
-class LoginTests(unittest.TestCase):
+class CardTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -50,6 +50,50 @@ class LoginTests(unittest.TestCase):
             self.app.processEvents()
             time.sleep(0.01)
 
+
+class ManualRefreshTests(CardTestCase):
+    def loaded_card(self):
+        provider = FakeProvider()
+        provider.logged_in = True
+        card = Card(provider)
+        card.refresh()
+        self.wait(lambda: card.usage is not None)
+        return card, provider
+
+    def test_shows_progress_then_time(self):
+        card, provider = self.loaded_card()
+        card.last_attempt -= 60
+        card.refresh(manual=True)
+        self.assertEqual(card.status.text(), "更新中…")
+        self.wait(lambda: not card.busy)
+        self.assertTrue(card.status.text().startswith("更新於"))
+        self.assertEqual(provider.fetches, 2)
+
+    def test_too_soon_explains_and_restores(self):
+        card, provider = self.loaded_card()
+        before = card.status.text()
+        card.refresh(manual=True)
+        self.assertIn("秒後可再更新", card.status.text())
+        self.assertEqual(provider.fetches, 1)
+        card.notice_timer.start(0)
+        self.wait(lambda: card.status.text() == before)
+
+    def test_rate_limited_explains(self):
+        class Limited(FakeProvider):
+            def fetch(self):
+                raise ProviderError("限流", retry_after=600)
+
+        card = Card(Limited())
+        card.refresh()
+        self.wait(lambda: card.failures == 1)
+        card.refresh(manual=True)
+        self.assertIn("伺服器限流中，10 分鐘", card.status.text())
+
+    def test_wait_text(self):
+        self.assertEqual([wait_text(x) for x in (0.2, 59, 61)], ["1 秒", "59 秒", "2 分鐘"])
+
+
+class LoginTests(CardTestCase):
     def test_success_refreshes_despite_backoff(self):
         provider = FakeProvider("pass")
         card = Card(provider)
@@ -101,7 +145,7 @@ class LoginTests(unittest.TestCase):
         provider.logged_in = True
         card.refresh()
         self.wait(lambda: card.usage is not None)
-        self.assertEqual(card.status.text(), "")
+        self.assertRegex(card.status.text(), r"^更新於 \d\d:\d\d:\d\d$")
 
     def test_failure(self):
         card = Card(FakeProvider("raise SystemExit(1)"))

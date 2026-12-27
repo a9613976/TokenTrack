@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import subprocess
 import sys
 import threading
@@ -36,6 +37,7 @@ from .providers import (
 POLL_SECONDS = 5 * 60
 MANUAL_COOLDOWN = 15  # 手動更新的最短間隔，避免觸發伺服器限流
 MAX_BACKOFF = 60 * 60
+NOTICE_MS = 4000  # 暫時提示的顯示時間
 LOGIN_TIMEOUT = 10 * 60
 LOGIN_WAITING = "請在瀏覽器完成登入…"
 WARNING, CRITICAL = 75, 90
@@ -69,6 +71,11 @@ def countdown(resets_at: datetime | None) -> str:
     if hours:
         return f"{hours} 時 {mins} 分後重置"
     return f"{mins} 分後重置"
+
+
+def wait_text(seconds: float) -> str:
+    seconds = max(1, math.ceil(seconds))
+    return f"{seconds} 秒" if seconds < 60 else f"{math.ceil(seconds / 60)} 分鐘"
 
 
 class Bar(QWidget):
@@ -127,7 +134,11 @@ class Card(QWidget):
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setVerticalSpacing(4)
         self.body.hide()
-        self.status = make_label("讀取中…", "muted")
+        self.status = make_label()
+        self.notice_timer = QTimer(self)
+        self.notice_timer.setSingleShot(True)
+        self.notice_timer.timeout.connect(self._restore_status)
+        self._set_status("讀取中…")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(5)
@@ -194,11 +205,22 @@ class Card(QWidget):
 
     def refresh(self, manual: bool = False):
         now = time.monotonic()
-        if self.busy or now < self.blocked_until:
+        if self.busy:
+            if manual:
+                self._notify("更新中…")
+            return
+        if now < self.blocked_until:
+            if manual:
+                wait = wait_text(self.blocked_until - now)
+                self._notify(f"伺服器限流中，{wait}後可再更新", NOTICE_MS)
             return
         due = self.last_attempt + MANUAL_COOLDOWN if manual else self.next_attempt
         if now < due:
+            if manual:
+                self._notify(f"剛查詢過，{wait_text(due - now)}後可再更新", NOTICE_MS)
             return
+        if manual:
+            self._notify("更新中…")
         self.busy = True
         self.last_attempt = now
         threading.Thread(target=self._work, daemon=True).start()
@@ -224,7 +246,7 @@ class Card(QWidget):
             self.usage = result
             self.updated = datetime.now()
             self._show_usage(result)
-            self._set_status("")
+            self._set_status(f"更新於 {self.updated:%H:%M:%S}")
         elif isinstance(result, NotConfigured):
             self.failures = 0
             self.usage = self.updated = None
@@ -254,6 +276,23 @@ class Card(QWidget):
         self.changed.emit()
 
     def _set_status(self, text: str, name: str = "muted"):
+        self.notice_timer.stop()
+        self.current_status = (text, name)
+        self._display(text, name)
+
+    def _notify(self, text: str, duration: int = 0):
+        """暫時蓋過狀態文字；沒有給時間時，維持到下次狀態更新。"""
+        self.notice_timer.stop()
+        self._display(text, "muted")
+        if duration:
+            self.notice_timer.start(duration)
+        self.changed.emit()
+
+    def _restore_status(self):
+        self._display(*self.current_status)
+        self.changed.emit()
+
+    def _display(self, text: str, name: str):
         self.status.setObjectName(name)
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
