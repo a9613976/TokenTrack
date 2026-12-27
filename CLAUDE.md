@@ -41,3 +41,4 @@ docs/           技術文件
 
 - 改架構或新增服務前，先讀 `docs/architecture.md`
 - 改額度查詢或登入前，先讀 `docs/data-sources.md`
+- 處理登入過期或環境問題前，先讀 `docs/known-issues.md`；問題解決後同步更新
