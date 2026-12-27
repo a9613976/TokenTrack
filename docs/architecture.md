@@ -4,6 +4,7 @@
 src/main.pyw                 進入點
 src/tokentrack/providers.py  查詢與解析額度
 src/tokentrack/app.py        視窗、系統匣、更新排程、登入流程
+src/tokentrack/assets/       圖示（桌面捷徑使用；系統匣圖示由程式依用量變色繪製）
 ```
 
 ## 資料流
