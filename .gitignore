@@ -1,2 +1,6 @@
 .venv/
 __pycache__/
+
+# 個人專用的 Claude Code 設定
+CLAUDE.local.md
+.claude/settings.local.json
